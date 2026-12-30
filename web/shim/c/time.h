@@ -1,0 +1,11 @@
+#pragma once
+#include <stddef.h>
+typedef long time_t; typedef long clock_t; struct tm { int tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday, tm_isdst; }; struct timespec { time_t tv_sec; long tv_nsec; };
+#ifdef __cplusplus
+extern "C" {
+#endif
+clock_t clock(void); time_t time(time_t*), mktime(struct tm*); double difftime(time_t, time_t); struct tm *gmtime(const time_t*), *localtime(const time_t*); char *asctime(const struct tm*), *ctime(const time_t*); size_t strftime(char*, size_t, const char*, const struct tm*);
+#ifdef __cplusplus
+}
+#endif
+#define CLOCKS_PER_SEC 1000000

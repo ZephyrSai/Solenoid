@@ -1,0 +1,6 @@
+// Draws the ink of a table to a picture: .build/ink <table> <file.png> [pixels per inch]
+#import <Foundation/Foundation.h>
+#import <ImageIO/ImageIO.h>
+#include "../src/art.hpp"
+using namespace sol;
+int main(int n, char** a) { @autoreleasepool { const int w = atoi(a[1]); const float k = n > 3 ? (float)atof(a[3]) : 30; const size_t W = (size_t)(kArtW * k), H = (size_t)(kArtH * k); CGColorSpaceRef s = CGColorSpaceCreateWithName(kCGColorSpaceSRGB); CGContextRef c = CGBitmapContextCreate(nullptr, W, H, 8, W * 4, s, (CGBitmapInfo)kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little); CGContextSetRGBFillColor(c, 0.02, 0.10, 0.13, 1); CGContextFillRect(c, CGRectMake(0, 0, W, H)); CGContextBeginTransparencyLayer(c, nullptr); CGContextScaleCTM(c, k, k); CGContextTranslateCTM(c, -kArtX, -kArtY); const CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent(); ink(w, table(w), c); CGContextEndTransparencyLayer(c); printf("%d: %.0f ms\n", w, (CFAbsoluteTimeGetCurrent() - t0) * 1000); CGImageRef i = CGBitmapContextCreateImage(c); CGImageDestinationRef d = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:@(a[2])], CFSTR("public.png"), 1, nullptr); CGImageDestinationAddImage(d, i, nullptr); CGImageDestinationFinalize(d); } }

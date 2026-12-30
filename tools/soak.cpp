@@ -1,0 +1,24 @@
+// A bot plays a table for a long time with no rules at all, to find places where a ball gets stuck and shots nobody can make.   usage: soak <table> <minutes> <seed> [nudges]
+#include "../src/bot.hpp"
+#include "../src/tables.hpp"
+#include <cstdio>
+using namespace sol;
+
+#pragma clang diagnostic ignored "-Wunused"
+int main(int argc, char** argv) {
+    const int which = atoi(argv[1]); const float minutes = (float)atof(argv[2]); const Table t = which == 0 ? leviathan() : which == 1 ? totality() : watch(); Rng rng((uint64_t)atoi(argv[3])); Sim s; s.open(t); Bot bot; bot.want(t, {}); bot.rng.reseed((uint64_t)atoi(argv[3]) + 9);
+    std::vector<int> hits(t.parts.size(), 0); int drains = 0, stuck = 0, lost = 0, left = 0, right = 0; float live = 0, dropsAt = 0; double ball = 0; std::vector<float> lives; std::map<std::string, int> where, before[2]; std::string prev = "-"; const float dt = 1 / 120.f; float plungeAt = 0, push = 1; const bool shoves = argc > 4; std::map<std::string, std::map<int, int>> skill; int plunge = 0; bool skilling = false; float restAt = 0; std::vector<std::string> trail;
+    for (float now = 0; now < minutes * 60; now += dt) {
+        if (s.count() == 0) { if (live > 0) lives.push_back(live); live = 0; s.add(t.shooter); plungeAt = now + 0.3f; }
+        if (plungeAt > 0 && now > plungeAt) { plunge = 52 + rng.below(100); s.launch((float)plunge); plungeAt = 0; skilling = true; }
+        if (shoves && now > push) { push = now + (rng.below(3) ? rng.range(0.25f, 2) : rng.range(6, 14)); const int w = rng.below(3); s.nudge(w == 0 ? V2{-20, 7} : w == 1 ? V2{20, 7} : V2{0, 20}); }
+        bot.play(s, dt); s.run(dt); if (!s.inShooter()) live += dt; ball += dt;
+        for (int i = 0; i < kBalls; ++i) { Ball& b = s.s.ball[i]; if (b.where == At::Held && b.rest > 0.5f) { const V2 k = t.parts[(size_t)b.on].kick; s.eject(i, {k.x + rng.range(-2, 2), k.y + rng.range(-3, 3)}, b.layer ? 0 : 0); }
+            if (b.where != At::Gone && b.p.x > 18.9f && b.rest > 0.5f && s.inShooter()) { if (plungeAt == 0) plungeAt = now + 0.2f; continue; }
+            int up = -1; for (size_t f = 0; f < t.flips.size(); ++f) if (len(b.p - t.flips[f].at) < 4) up = (int)f; if (b.where != At::Gone && b.where != At::Held && b.rest > 4 && !(up >= 0 && s.s.flip[up].on)) { ++stuck; char q[64]; snprintf(q, sizeof q, "%s%d (%.1f %.1f)", b.where == At::Rail ? "rail " : b.where == At::Strip ? "ramp " : "", b.where == At::Field ? b.layer : b.on, b.p.x, b.p.y); ++where[q]; printf("   trail %s:", q); for (size_t k = trail.size() > 9 ? trail.size() - 9 : 0; k < trail.size(); ++k) printf(" %s", trail[k].c_str()); printf("\n"); b.where = At::Gone; } }
+        for (const Ev& e : s.events) { { char q[80]; snprintf(q, sizeof q, "%s:%d(%.1f,%.1f)", e.part >= 0 ? t.parts[(size_t)e.part].tag.c_str() : "", (int)e.kind, e.at.x, e.at.y); trail.push_back(q); if (trail.size() > 400) trail.erase(trail.begin(), trail.begin() + 300); } if (e.kind == Kind::Drain) { ++drains; (e.at.x < 5 ? left : e.at.x > 14 ? right : drains) += e.at.x < 5 || e.at.x > 14 ? 1 : 0; } if (e.kind == Kind::None) ++lost; if (e.part >= 0 && e.kind != Kind::Wall && e.kind != Kind::Flip) { const std::string& g = t.parts[(size_t)e.part].tag; if (g == "left out") ++before[0][prev]; else if (g == "right out") ++before[1][prev]; else prev = g; } if (e.kind == Kind::Flip && e.v < 200) prev = "bat"; if (e.part >= 0 && e.kind != Kind::Wall && e.kind != Kind::Flip) { ++hits[(size_t)e.part]; if (skilling && e.kind != Kind::Gate && t.parts[(size_t)e.part].kind != Kind::Gate && t.parts[(size_t)e.part].tag != "shooter lane") { ++skill[t.parts[(size_t)e.part].tag][plunge / 10 * 10]; skilling = false; } } } s.events.clear();
+        int down = 0, all = 0; for (size_t i = 0; i < t.parts.size(); ++i) if (t.parts[i].kind == Kind::Drop) { ++all; down += s.s.off[i]; } if (all && down == all) { dropsAt += dt; if (dropsAt > 6) { dropsAt = 0; for (size_t i = 0; i < t.parts.size(); ++i) if (t.parts[i].kind == Kind::Drop) s.s.off[i] = 0; } }
+    }
+    std::sort(lives.begin(), lives.end()); printf("%.0f minutes: %d balls, half last more than %.0f s, a tenth less than %.0f s; lost down the middle %d, left %d, right %d; STUCK %d, thrown out of the table %d\n", minutes, drains, lives.empty() ? 0 : lives[lives.size() / 2], lives.empty() ? 0 : lives[lives.size() / 10], drains - left - right, left, right, stuck, lost); for (auto& [w, n] : where) printf("   stuck %dx %s\n", n, w.c_str());
+    for (size_t i = 0; i < t.parts.size(); ++i) printf("%s %.1f  ", t.parts[i].tag.c_str(), hits[i] / minutes); printf("(a minute)\n"); for (int k = 0; k < 2; ++k) { printf("before the %s outlane:", k ? "right" : "left"); for (auto& [w, n] : before[k]) printf("  %s %d", w.c_str(), n); printf("\n"); } printf("plunge:"); for (auto& [w, m] : skill) { printf("  %s", w.c_str()); for (auto& [p, n] : m) printf(" %d:%d", p, n); } printf("\n"); return stuck + lost;
+}

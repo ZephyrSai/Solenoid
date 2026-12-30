@@ -1,0 +1,36 @@
+SOLENOID - LICENCES AND NOTICES (browser version)
+
+Solenoid is an original game. Its three tables, their layouts, rules, pictures and sounds were made for it.
+They copy no real machine. The game is not connected with, or endorsed by, the makers of any pinball machine
+or any other pinball game.
+
+
+1. MUSIC AND INSTRUMENTS
+
+The songs are used under the Creative Commons Attribution 4.0 licence (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+  'Nightfall' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au         (Leviathan)
+  'Electric Dreams' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au   (Totality)
+  'Resonance' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au         (Grand Complication)
+  'Convergence' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au       (menus and wizards)
+
+Changes made for this game: each song was cut to whole bars, its quiet parts were lifted a little, its
+loudness was evened out, the hardest strikes were softened, and it was saved again as AAC. While playing, the
+game moves between parts of each song, softens its tone, and adds its own notes on top.
+The artist has not endorsed this game.
+
+The notes that shots play are recordings of real instruments from the Versilian Community Sample Library by
+Versilian Studios, https://github.com/sgossner/VCSL, released into the public domain (CC0 1.0).
+
+
+2. PROGRAM
+
+The game runs as WebAssembly. Parts of the LLVM project's C++ library (libc++) are compiled into it,
+under the Apache License v2.0 with LLVM Exceptions, https://llvm.org/LICENSE.txt
+
+
+3. FONTS
+
+Text uses the fonts of your own device. The large letters of the dot display are small pictures, up to 34 dots
+high, made once with DIN Condensed, a font of macOS. No font files are included.

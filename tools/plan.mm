@@ -1,0 +1,25 @@
+// Draws a table from above and fires both flippers at a rolling ball, thousands of times, to see where the shots go.   usage: plan <table> <out.png>
+#import <AppKit/AppKit.h>
+#include "../src/tables.hpp"
+#include <cstdio>
+#include <map>
+using namespace sol;
+
+struct Shot { std::string what; std::vector<V2> path; float at, speed; };
+// A ball rolls down the inlane onto the flipper; the button is pressed when it is `u` of the way along.
+static Shot shoot(const Table& t, int side, float u, float roll) {
+    Sim s; s.open(t); const FlipDef& f = t.flips[(size_t)side]; const float a = f.rest; const V2 ax{std::cos(a), std::sin(a)}, up = side ? V2{ax.y, -ax.x} : V2{-ax.y, ax.x}; const float reach = f.len * u, d = f.r0 + (f.r1 - f.r0) * u + kBall + 0.02f; Ball* b = s.add(f.at + ax * reach + up * d, ax * roll); b->spin = (side ? 1 : -1) * roll / kBall; s.button(side, true); Shot o; o.at = u; std::string hit; bool gone = false; float held = 0;
+    for (int i = 0; i < 260 && !gone; ++i) { s.run(1 / 120.f); held += 1 / 120.f; if (held > 0.2f) s.button(side, false); if (i == 8) o.speed = len(b->v); o.path.push_back(b->p); for (const Ev& e : s.events) { if (e.kind == Kind::Wall || e.kind == Kind::Clack || e.kind == Kind::Flip || e.kind == Kind::Land || e.kind == Kind::Sling) { if (e.kind == Kind::Wall && e.v > 25 && hit.empty() && i > 3) hit = "wall"; continue; } if (e.part >= 0) { const std::string g = t.parts[(size_t)e.part].tag; if (e.kind == Kind::Enter) { hit = "(" + g + " short)"; continue; } if ((g.find("out") != std::string::npos || g.find(" in") != std::string::npos) && hit.empty()) hit = "lower"; else if (g != "shooter lane") { hit = g; gone = true; } break; } if (e.kind == Kind::Drain) { gone = true; } } s.events.clear(); }
+    o.what = hit.empty() ? "nothing" : hit; return o;
+}
+int main(int argc, char** argv) { @autoreleasepool {
+    const int which = atoi(argv[1]); const Table t = which == 0 ? leviathan() : which == 1 ? totality() : watch(); const float k = 24; const int W = (int)(22 * k), H = (int)(45 * k); NSBitmapImageRep* rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nil pixelsWide:W pixelsHigh:H bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0]; NSGraphicsContext* g = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep]; NSGraphicsContext.currentContext = g; CGContextRef c = g.CGContext; CGContextSetRGBFillColor(c, 0.07, 0.08, 0.1, 1); CGContextFillRect(c, CGRectMake(0, 0, W, H)); CGContextScaleCTM(c, k, k); CGContextTranslateCTM(c, 0.8, 1.5);
+    auto path = [&](const std::vector<V2>& p, double r, double gg, double b, double w, double al = 1) { CGContextSetRGBStrokeColor(c, r, gg, b, al); CGContextSetLineWidth(c, w); CGContextMoveToPoint(c, p[0].x, p[0].y); for (V2 q : p) CGContextAddLineToPoint(c, q.x, q.y); CGContextStrokePath(c); };
+    std::map<std::string, std::vector<float>> got[2]; int n = 0; for (size_t side = 0; side < 2; ++side) for (float roll : {6.f, 14.f, 24.f}) for (float u = 0.12f; u < 1.12f; u += 0.004f) { Shot s = shoot(t, (int)side, u, roll); got[side][s.what].push_back(u); if (++n % 9 == 0) path(s.path, side ? 0.4 : 1, 0.6, side ? 1 : 0.35, 0.03, 0.35); }
+    for (const Line& l : t.lines) path(l.p, l.look == 2 ? 1 : 0.8, l.look == 2 ? 0.4 : 0.85, l.look == 2 ? 0.4 : 0.9, 0.14, l.layer ? 0.5 : 1); for (const Edge& e : t.cols) { if (e.shape == Shape::Line) path({e.a, e.b}, e.part >= 0 ? 1 : 0.4, e.part >= 0 ? 0.9 : 0.8, 0.3, 0.05); else if (e.shape == Shape::Dot) path(round(e.a, e.r, 0, 360), 0.9, 0.5, 0.9, 0.05); }
+    for (const Strip& s : t.strips) { std::vector<V2> m, a, b; for (size_t i = 0; i < s.p.size(); ++i) { const V2 q{s.p[i].x, s.p[i].y}; const V3 d = s.dir(s.s[i]); const V2 nn = left(unit(V2{d.x, d.y})); m.push_back(q); a.push_back(q + nn * s.half); b.push_back(q - nn * s.half); } if (s.rail) path(m, 0.4, 0.9, 1, 0.25, 0.7); else { path(a, 0.3, 1, 0.6, 0.1); path(b, 0.3, 1, 0.6, 0.1); } }
+    for (const Part& p : t.parts) { const V2 s = left(p.dir) * p.size; if (p.kind == Kind::Lane && p.power == 0) path({p.at - s, p.at + s}, 0.2, 1, 0.3, 0.12); if (p.kind == Kind::Hole || p.kind == Kind::Magnet || p.kind == Kind::Disc || (p.kind == Kind::Lane && p.power > 0)) path(round(p.at, p.size, 0, 360), 1, 0.7, 0.1, 0.08); if (p.kind == Kind::Spinner) path({p.at - s, p.at + s}, 1, 0.2, 0.9, 0.16); }
+    for (const FlipDef& f : t.flips) for (float a : {f.rest, f.up}) { path({f.at, f.at + polar(a, f.len)}, 1, 1, 1, 0.5, a == f.rest ? 0.9 : 0.3); }
+    [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@(argv[2]) atomically:YES];
+    for (int side = 0; side < 2; ++side) { printf("%s flipper:", side ? "right" : "left"); for (auto& [w, u] : got[side]) printf("  %s %.1f%% (%.2f-%.2f)", w.c_str(), u.size() * 100.f / (n / 2), *std::min_element(u.begin(), u.end()), *std::max_element(u.begin(), u.end())); printf("\n"); } for (int side = 0; side < 2; ++side) { printf("speeds %d:", side); for (float u : {0.3f, 0.5f, 0.7f, 0.9f, 1.f}) printf(" %.0f", shoot(t, side, u, 14).speed); } printf("\n");
+} }
